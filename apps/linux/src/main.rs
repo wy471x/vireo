@@ -1,23 +1,38 @@
-use std::net::UdpSocket;
-
-use vireo_core::{SessionConfig, coord_lookup, coord_register};
+use vireo_core::{HostHandle, RelayPreference, TransportConfig, connect_by_code};
+use vireo_host_linux::stream::{
+    HostStreamConfig, VideoSourceKind, run_client_session, run_host_session,
+};
 use vireo_host_linux::{run_doctor, run_nvenc_udp_bench};
-use vireo_proto::DeviceCode;
+use vireo_proto::{DeviceCode, VireoLink};
 
 fn print_help() {
     println!("Vireo — low-latency open-source native remote desktop");
     println!("Usage:");
-    println!("  vireo doctor                                   Check Hyprland/Wayland, GStreamer NVENC, and /dev/uinput");
-    println!("  vireo bench [--fps 60] [--frames 120]          Run local NVENC -> UDP datagram -> NVDEC latency PoC");
-    println!("  vireo host [--coord http://127.0.0.1:8787]     Register 9-digit code and wait for handshake");
-    println!("  vireo connect <9-digit-code> [--coord URL]     Resolve 9-digit code and perform UDP handshake");
+    println!("  vireo doctor                                                Check Hyprland/Wayland, NVENC/NVDEC, and /dev/uinput");
+    println!("  vireo bench [--fps 60] [--frames 120]                       Run local NVENC -> UDP -> NVDEC latency benchmark");
+    println!("  vireo host [--coord URL] [--code 9-digits] [--pin PIN]      Start iroh host + live streaming");
+    println!("             [--source pipewire|test] [--fps 60] [--frames N]");
+    println!("  vireo connect <9-digit|vireo://...> [--coord URL] [--pin P] Connect over iroh and open live NVDEC window");
+    println!("                [--headless] [--max-frames N]");
 }
 
 fn parse_flag(args: &[String], flag: &str) -> Option<String> {
     args.windows(2).find(|w| w[0] == flag).map(|w| w[1].clone())
 }
 
-fn main() {
+fn has_flag(args: &[String], flag: &str) -> bool {
+    args.iter().any(|a| a == flag)
+}
+
+#[tokio::main]
+async fn main() {
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "info".into()),
+        )
+        .try_init();
+
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 2 || args[1] == "--help" || args[1] == "-h" {
         print_help();
@@ -73,47 +88,107 @@ fn main() {
             }
         }
         "host" => {
-            let mut cfg = SessionConfig::default();
-            if let Some(url) = parse_flag(&args, "--coord") {
-                cfg.coord_url = url;
-            }
-            if let Some(code_raw) = parse_flag(&args, "--code") {
-                cfg.device_code = DeviceCode::parse(&code_raw).expect("invalid --code");
-            }
-            let sock = UdpSocket::bind("127.0.0.1:0").expect("bind host udp");
-            let endpoint = sock.local_addr().unwrap().to_string();
-            coord_register(&cfg.coord_url, &cfg.device_code, &endpoint)
-                .expect("coord register failed");
-            println!(
-                "Vireo Host ready: code={} endpoint={} coord={}",
-                cfg.device_code.format_grouped(),
-                endpoint,
-                cfg.coord_url
-            );
-
-            let mut buf = [0u8; 256];
-            if let Ok((n, peer)) = sock.recv_from(&mut buf) {
-                let msg = String::from_utf8_lossy(&buf[..n]);
-                println!("Accepted peer {peer}: {msg}");
-                let _ = sock.send_to(b"VIREO_OK_LAN_DIRECT", peer);
-            }
-        }
-        "connect" => {
-            let raw_code = args.get(2).expect("missing 9-digit device code");
-            let code = DeviceCode::parse(raw_code).expect("invalid 9-digit code");
             let coord_url = parse_flag(&args, "--coord")
                 .unwrap_or_else(|| "http://127.0.0.1:8787".to_string());
-            let endpoint = coord_lookup(&coord_url, &code).expect("coord lookup failed");
-            let sock = UdpSocket::bind("127.0.0.1:0").expect("bind client udp");
-            sock.send_to(b"VIREO_HELLO", &endpoint).expect("send hello");
-            let mut buf = [0u8; 256];
-            let (n, _) = sock.recv_from(&mut buf).expect("recv handshake reply");
+            let preferred_code = parse_flag(&args, "--code")
+                .map(|c| DeviceCode::parse(&c).expect("invalid --code"));
+            let pin = parse_flag(&args, "--pin");
+            let source = match parse_flag(&args, "--source").as_deref() {
+                Some("test") => VideoSourceKind::TestPattern,
+                _ => VideoSourceKind::PipeWire,
+            };
+            let fps = parse_flag(&args, "--fps").and_then(|v| v.parse().ok()).unwrap_or(60);
+            let bitrate_kbps = parse_flag(&args, "--bitrate")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(12000);
+            let max_frames = parse_flag(&args, "--frames").and_then(|v| v.parse().ok());
+            let no_relay = has_flag(&args, "--no-relay");
+
+            let mut tcfg = TransportConfig::default();
+            tcfg.coord_url = Some(coord_url.clone());
+            if no_relay {
+                tcfg.relay_preference = RelayPreference::Disabled;
+            }
+
+            let host = HostHandle::start(tcfg, preferred_code)
+                .await
+                .expect("failed to start Vireo host");
+            let link = VireoLink {
+                code: host.device_code().clone(),
+                coord_url: Some(coord_url),
+                relay_url: None,
+            };
             println!(
-                "Connected to {} ({}) -> {}",
-                code.format_grouped(),
-                endpoint,
-                String::from_utf8_lossy(&buf[..n])
+                "Vireo Host ready | code={} | link={} | endpoint={}",
+                host.device_code().format_grouped(),
+                link.to_uri(),
+                host.endpoint_id()
             );
+
+            let conn = host
+                .accept_session(pin.as_deref())
+                .await
+                .expect("failed to accept session");
+            let stream_cfg = HostStreamConfig {
+                source,
+                fps,
+                bitrate_kbps,
+                max_frames,
+                ..HostStreamConfig::default()
+            };
+            match run_host_session(conn, stream_cfg).await {
+                Ok(sent) => println!("Host session finished (sent {sent} video AUs)"),
+                Err(e) => {
+                    eprintln!("host stream error: {e}");
+                    host.shutdown().await;
+                    std::process::exit(1);
+                }
+            }
+            host.shutdown().await;
+        }
+        "connect" => {
+            let raw_target = args.get(2).expect("missing 9-digit device code or vireo:// link");
+            let (code, link_coord) = if raw_target.starts_with("vireo://connect/") {
+                let link = VireoLink::parse(raw_target).expect("invalid vireo:// link");
+                (link.code, link.coord_url)
+            } else {
+                (DeviceCode::parse(raw_target).expect("invalid 9-digit code"), None)
+            };
+            let coord_url = parse_flag(&args, "--coord")
+                .or(link_coord)
+                .unwrap_or_else(|| "http://127.0.0.1:8787".to_string());
+            let pin = parse_flag(&args, "--pin");
+            let headless = has_flag(&args, "--headless");
+            let max_frames = parse_flag(&args, "--max-frames").and_then(|v| v.parse().ok());
+            let no_relay = has_flag(&args, "--no-relay");
+
+            let mut tcfg = TransportConfig::default();
+            tcfg.coord_url = Some(coord_url);
+            if no_relay {
+                tcfg.relay_preference = RelayPreference::Disabled;
+            }
+
+            let conn = connect_by_code(&code, pin.as_deref(), tcfg)
+                .await
+                .expect("failed to connect to Vireo host");
+            println!(
+                "Connected to {} ({}) | path={:?} | rtt={}ms",
+                conn.peer_name,
+                code.format_grouped(),
+                conn.link_stats().path,
+                conn.link_stats().rtt_ms
+            );
+
+            match run_client_session(conn, headless, max_frames).await {
+                Ok(sum) => println!(
+                    "Client session finished: decoded={} frames | achieved={:.1}fps | path={:?} | rtt={}ms",
+                    sum.frames_decoded, sum.achieved_fps, sum.path, sum.rtt_ms
+                ),
+                Err(e) => {
+                    eprintln!("client stream error: {e}");
+                    std::process::exit(1);
+                }
+            }
         }
         other => {
             eprintln!("unknown subcommand: {other}");

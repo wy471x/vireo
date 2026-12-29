@@ -1,4 +1,9 @@
-//! Linux host media, diagnostics, NVENC/NVDEC UDP loopback PoC, and uinput guard.
+//! Linux host media, diagnostics, NVENC/NVDEC UDP loopback PoC, Wayland Portal ScreenCast,
+//! real `uinput` input injection, and `iroh` QUIC Datagram live streaming.
+
+pub mod portal;
+pub mod stream;
+pub mod uinput;
 
 use std::fs::OpenOptions;
 use std::io::{Read, Write};
@@ -285,7 +290,7 @@ pub fn run_nvenc_udp_bench(
     })
 }
 
-fn find_start_code(buf: &[u8], from: usize) -> Option<usize> {
+pub(crate) fn find_start_code(buf: &[u8], from: usize) -> Option<usize> {
     if buf.len() < from + 4 {
         return None;
     }
@@ -295,6 +300,6 @@ fn find_start_code(buf: &[u8], from: usize) -> Option<usize> {
         .map(|pos| pos + from)
 }
 
-fn is_idr_nal(au: &[u8]) -> bool {
+pub(crate) fn is_idr_nal(au: &[u8]) -> bool {
     au.windows(5).any(|w| w[0..4] == [0, 0, 0, 1] && (w[4] & 0x1F) == 5)
 }

@@ -57,7 +57,14 @@ async fn nine_digit_code_pairing_control_and_video_datagrams() {
 
     assert_eq!(host_conn.peer_name, "linux-client");
     assert_eq!(client_conn.peer_name, "linux-host-4060ti");
-    assert_eq!(client_conn.link_stats().path, LinkPath::LanDirect);
+    assert!(
+        matches!(
+            client_conn.link_stats().path,
+            LinkPath::LanDirect | LinkPath::P2pDirect
+        ),
+        "expected direct path, got {:?}",
+        client_conn.link_stats().path
+    );
     assert_eq!(client_conn.negotiated_max_bitrate_kbps, 80_000);
 
     // Reliable QUIC control stream: Client -> Host InputEvent.

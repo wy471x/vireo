@@ -2,6 +2,7 @@
 
 pub mod auth;
 pub mod coord;
+pub mod datagram;
 pub mod iroh_transport;
 pub mod session;
 
@@ -21,6 +22,7 @@ pub use auth::{
     verify_signature,
 };
 pub use coord::{CoordClient, endpoint_addr_to_payload, payload_to_endpoint_addr};
+pub use datagram::{ReassembledVideoFrame, VideoDatagramReassembler};
 pub use iroh_transport::{
     DEFAULT_MAX_DIRECT_BITRATE_KBPS, DEFAULT_MAX_RELAY_BITRATE_KBPS, RelayPreference,
     TransportConfig, build_endpoint, classify_direct_addr, inspect_connection_stats,
