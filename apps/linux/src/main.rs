@@ -1,3 +1,5 @@
+mod ui;
+
 use vireo_core::{HostHandle, RelayPreference, TransportConfig, connect_by_code};
 use vireo_host_linux::stream::{
     HostStreamConfig, VideoSourceKind, run_client_session, run_host_session,
@@ -8,6 +10,7 @@ use vireo_proto::{DeviceCode, VireoLink};
 fn print_help() {
     println!("Vireo — low-latency open-source native remote desktop");
     println!("Usage:");
+    println!("  vireo [ui]                                                  Launch native GTK4 desktop app");
     println!("  vireo doctor                                                Check Hyprland/Wayland, NVENC/NVDEC, and /dev/uinput");
     println!("  vireo bench [--fps 60] [--frames 120]                       Run local NVENC -> UDP -> NVDEC latency benchmark");
     println!("  vireo host [--coord URL] [--code 9-digits] [--pin PIN]      Start iroh host + live streaming");
@@ -34,7 +37,11 @@ async fn main() {
         .try_init();
 
     let args: Vec<String> = std::env::args().collect();
-    if args.len() < 2 || args[1] == "--help" || args[1] == "-h" {
+    if args.len() < 2 || args[1] == "ui" {
+        ui::run_gtk_ui();
+        return;
+    }
+    if args[1] == "--help" || args[1] == "-h" {
         print_help();
         return;
     }
