@@ -1,6 +1,12 @@
-# Vireo
+<p align="center">
+  <img src="docs/assets/vireo-logo.jpeg" alt="Vireo Logo" width="180" />
+</p>
 
-Low-latency, open-source native remote desktop for **Linux, macOS, iOS, and Web** (no Windows).
+<h1 align="center">Vireo</h1>
+
+<p align="center">
+  Low-latency, open-source native remote desktop for <strong>Linux, macOS, iOS, and Web</strong> (no Windows).
+</p>
 
 ## Architecture
 
