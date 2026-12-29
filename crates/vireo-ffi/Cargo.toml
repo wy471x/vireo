@@ -1,0 +1,28 @@
+[package]
+name = "vireo-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "UniFFI Rust-to-Swift bindings for Vireo (macOS + iOS)"
+
+[lib]
+name = "vireo_ffi"
+crate-type = ["cdylib", "staticlib", "lib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+
+[dependencies]
+bytes.workspace = true
+iroh.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uniffi = { version = "0.28", features = ["cli"] }
+vireo-core.workspace = true
+vireo-proto.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+vireo-coord = { path = "../vireo-coord" }

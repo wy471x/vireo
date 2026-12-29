@@ -5,6 +5,7 @@ members = [
     "crates/vireo-core",
     "crates/vireo-coord",
     "crates/vireo-host-linux",
+    "crates/vireo-ffi",
     "apps/linux",
 ]
 

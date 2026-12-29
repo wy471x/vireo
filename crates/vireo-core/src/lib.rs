@@ -28,7 +28,10 @@ pub use iroh_transport::{
     TransportConfig, build_endpoint, classify_direct_addr, inspect_connection_stats,
     spawn_path_watcher,
 };
-pub use session::{HostHandle, VireoConnection, connect_by_addr, connect_by_code};
+pub use session::{
+    HostHandle, VireoConnection, VireoConnectionParts, connect_by_addr, connect_by_code,
+    recv_control_message, send_control_message,
+};
 
 #[derive(Debug, Error)]
 pub enum CoreError {

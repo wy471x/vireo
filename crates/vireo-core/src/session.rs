@@ -151,6 +151,31 @@ impl VireoConnection {
             ep.close().await;
         }
     }
+
+    /// Splits the connection into its owned components for concurrent full-duplex I/O
+    /// (e.g. UniFFI background reader/writer tasks).
+    pub fn into_parts(self) -> VireoConnectionParts {
+        VireoConnectionParts {
+            endpoint: self.endpoint,
+            conn: self.conn,
+            control_send: self.control_send,
+            control_recv: self.control_recv,
+            link_stats_rx: self.link_stats_rx,
+            peer_name: self.peer_name,
+            negotiated_max_bitrate_kbps: self.negotiated_max_bitrate_kbps,
+        }
+    }
+}
+
+/// Owned split parts of a `VireoConnection` for concurrent control send/recv + datagram pumps.
+pub struct VireoConnectionParts {
+    pub endpoint: Option<Endpoint>,
+    pub conn: Connection,
+    pub control_send: SendStream,
+    pub control_recv: RecvStream,
+    pub link_stats_rx: watch::Receiver<LinkStats>,
+    pub peer_name: String,
+    pub negotiated_max_bitrate_kbps: u32,
 }
 
 /// Running Vireo Host handle: owns the `iroh::Endpoint`, its 9-digit pairing code,

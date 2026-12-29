@@ -1,0 +1,4 @@
+module vireo_ffiFFI {
+    header "vireo_ffiFFI.h"
+    export *
+}
