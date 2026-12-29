@@ -1,4 +1,4 @@
-//! End-to-end Mirage Host and Client session lifecycle:
+//! End-to-end Vireo Host and Client session lifecycle:
 //! 9-digit code registration/resolution, `iroh` P2P/Relay connection, channel-bound PIN auth,
 //! reliable QUIC control stream, and unreliable QUIC Datagram video transport.
 
@@ -7,21 +7,24 @@ use std::time::Duration;
 use bytes::Bytes;
 use iroh::endpoint::{Connection, RecvStream, SendStream};
 use iroh::{Endpoint, EndpointAddr, EndpointId};
-use mirage_proto::{
-    ControlMessage, DEFAULT_TTL_SECS, DeviceCode, MAX_CONTROL_FRAME_BYTES, MIRAGE_ALPN,
-    MIRAGE_PROTOCOL_VERSION, VIDEO_DATAGRAM_HEADER_LEN, VideoDatagramHeader, VideoFrameHeader,
-    packetize_video_frame,
-};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tracing::{debug, info, warn};
+use vireo_proto::{
+    ControlMessage, DEFAULT_TTL_SECS, DeviceCode, MAX_CONTROL_FRAME_BYTES,
+    VIDEO_DATAGRAM_HEADER_LEN, VIREO_ALPN, VIREO_PROTOCOL_VERSION, VideoDatagramHeader,
+    VideoFrameHeader, packetize_video_frame,
+};
 
-use crate::auth::{compute_pin_proof, generate_device_code, generate_nonce_hex, verify_pin_proof};
+use crate::auth::{
+    compute_pin_proof, generate_nonce_hex, generate_random_device_code, verify_pin_proof,
+};
 use crate::coord::{CoordClient, payload_to_endpoint_addr};
-use crate::transport::{RelayPreference, TransportConfig, build_endpoint, spawn_path_watcher};
+use crate::iroh_transport::{
+    RelayPreference, TransportConfig, build_endpoint, spawn_path_watcher,
+};
 use crate::{CoreError, LinkStats};
 
-/// Default fallback datagram size when QUIC PMTU hasn't reported a larger value yet.
 const DEFAULT_MAX_DATAGRAM_SIZE: usize = 1200;
 
 /// Writes a length-prefixed JSON `ControlMessage` onto a reliable QUIC `SendStream`.
@@ -67,11 +70,11 @@ pub async fn recv_control_message(recv: &mut RecvStream) -> Result<ControlMessag
         .map_err(|e| CoreError::Protocol(format!("invalid control message JSON: {e}")))
 }
 
-/// An authenticated Mirage QUIC session over `iroh` with dual channels:
+/// An authenticated Vireo QUIC session over `iroh` with dual channels:
 /// - reliable bi-directional QUIC stream for input, clipboard, and control messages
 /// - unreliable QUIC datagrams for low-latency video frames
 /// - live `LinkStats` watcher tracking LAN / P2P / Relay hot-switches
-pub struct MirageConnection {
+pub struct VireoConnection {
     endpoint: Option<Endpoint>,
     conn: Connection,
     control_send: SendStream,
@@ -81,7 +84,7 @@ pub struct MirageConnection {
     pub negotiated_max_bitrate_kbps: u32,
 }
 
-impl MirageConnection {
+impl VireoConnection {
     pub fn remote_id(&self) -> EndpointId {
         self.conn.remote_id()
     }
@@ -150,7 +153,7 @@ impl MirageConnection {
     }
 }
 
-/// Running Mirage Host handle: owns the `iroh::Endpoint`, its 9-digit pairing code,
+/// Running Vireo Host handle: owns the `iroh::Endpoint`, its 9-digit pairing code,
 /// and the background coordinator heartbeat task.
 pub struct HostHandle {
     endpoint: Endpoint,
@@ -161,20 +164,19 @@ pub struct HostHandle {
 }
 
 impl HostHandle {
-    /// Starts a Mirage Host, binds its `iroh::Endpoint`, and (when `cfg.coord_url` is set)
+    /// Starts a Vireo Host, binds its `iroh::Endpoint`, and (when `cfg.coord_url` is set)
     /// registers its 9-digit device code and spawns the periodic heartbeat loop.
     pub async fn start(
         cfg: TransportConfig,
         preferred_code: Option<DeviceCode>,
     ) -> Result<Self, CoreError> {
-        let endpoint = build_endpoint(&cfg, vec![MIRAGE_ALPN.to_vec()]).await?;
+        let endpoint = build_endpoint(&cfg, vec![VIREO_ALPN.to_vec()]).await?;
 
-        // Wait briefly for relay/address discovery when relays are enabled, without blocking offline LAN use.
         if !matches!(cfg.relay_preference, RelayPreference::Disabled) {
             let _ = tokio::time::timeout(Duration::from_secs(5), endpoint.online()).await;
         }
 
-        let code = preferred_code.unwrap_or_else(generate_device_code);
+        let code = preferred_code.unwrap_or_else(generate_random_device_code);
         let mut coord_client = None;
         let mut heartbeat_task = None;
 
@@ -197,14 +199,13 @@ impl HostHandle {
                 "registered host with coordinator"
             );
 
-            // Spawn background heartbeat to refresh TTL and updated addresses.
             let hb_client = client.clone();
             let hb_code = code.clone();
             let hb_ep = endpoint.clone();
             let interval_secs = (reg.ttl_secs / 2).max(15);
             heartbeat_task = Some(tokio::spawn(async move {
                 let mut ticker = tokio::time::interval(Duration::from_secs(interval_secs));
-                ticker.tick().await; // skip immediate tick
+                ticker.tick().await;
                 loop {
                     ticker.tick().await;
                     let current_addr = hb_ep.addr();
@@ -255,11 +256,11 @@ impl HostHandle {
         self.endpoint.addr()
     }
 
-    /// Accepts the next incoming client connection and runs the Mirage v1 challenge-response handshake.
+    /// Accepts the next incoming client connection and runs the Vireo v1 challenge-response handshake.
     pub async fn accept_session(
         &self,
         expected_pin: Option<&str>,
-    ) -> Result<MirageConnection, CoreError> {
+    ) -> Result<VireoConnection, CoreError> {
         let incoming = self
             .endpoint
             .accept()
@@ -281,7 +282,7 @@ impl HostHandle {
                 protocol_version,
                 client_nonce_hex,
             } => {
-                if protocol_version != MIRAGE_PROTOCOL_VERSION {
+                if protocol_version != VIREO_PROTOCOL_VERSION {
                     let _ = send_control_message(
                         &mut control_send,
                         &ControlMessage::AuthResult {
@@ -372,10 +373,10 @@ impl HostHandle {
             client = %client_name,
             remote_id = %conn.remote_id(),
             path = ?initial_stats.path,
-            "host accepted Mirage session"
+            "host accepted Vireo session"
         );
 
-        Ok(MirageConnection {
+        Ok(VireoConnection {
             endpoint: None,
             conn,
             control_send,
@@ -401,12 +402,12 @@ impl HostHandle {
 }
 
 /// Resolves a 9-digit device code via the configured coordinator and establishes
-/// an authenticated Mirage session over `iroh`.
+/// an authenticated Vireo session over `iroh`.
 pub async fn connect_by_code(
     code: &DeviceCode,
     pin: Option<&str>,
     cfg: TransportConfig,
-) -> Result<MirageConnection, CoreError> {
+) -> Result<VireoConnection, CoreError> {
     let coord_url = cfg
         .coord_url
         .as_deref()
@@ -417,15 +418,15 @@ pub async fn connect_by_code(
     connect_by_addr(addr, pin, cfg).await
 }
 
-/// Connects directly to a known `iroh::EndpointAddr` and completes the Mirage v1 handshake.
+/// Connects directly to a known `iroh::EndpointAddr` and completes the Vireo v1 handshake.
 pub async fn connect_by_addr(
     addr: EndpointAddr,
     pin: Option<&str>,
     cfg: TransportConfig,
-) -> Result<MirageConnection, CoreError> {
+) -> Result<VireoConnection, CoreError> {
     let endpoint = build_endpoint(&cfg, vec![]).await?;
     let conn = endpoint
-        .connect(addr, MIRAGE_ALPN)
+        .connect(addr, VIREO_ALPN)
         .await
         .map_err(|e| CoreError::Transport(format!("iroh connect failed: {e}")))?;
 
@@ -439,7 +440,7 @@ pub async fn connect_by_addr(
         &mut control_send,
         &ControlMessage::Hello {
             client_name: cfg.device_name.clone(),
-            protocol_version: MIRAGE_PROTOCOL_VERSION,
+            protocol_version: VIREO_PROTOCOL_VERSION,
             client_nonce_hex: client_nonce_hex.clone(),
         },
     )
@@ -511,10 +512,10 @@ pub async fn connect_by_addr(
         host = %host_name,
         remote_id = %conn.remote_id(),
         path = ?initial_stats.path,
-        "client connected to Mirage host"
+        "client connected to Vireo host"
     );
 
-    Ok(MirageConnection {
+    Ok(VireoConnection {
         endpoint: Some(endpoint),
         conn,
         control_send,

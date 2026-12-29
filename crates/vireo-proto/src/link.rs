@@ -1,39 +1,39 @@
-//! `mirage://` deep-link parsing and formatting for one-click pairing.
+//! `vireo://` deep-link parsing and formatting for one-click pairing.
 
 use url::Url;
 
 use crate::{DeviceCode, ProtoError};
 
-/// Parsed `mirage://connect/<code>[?coord=<url>&relay=<url>]` URI.
+/// Parsed `vireo://connect/<code>[?coord=<url>&relay=<url>]` URI.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MirageLink {
+pub struct VireoLink {
     pub code: DeviceCode,
     pub coord_url: Option<String>,
     pub relay_url: Option<String>,
 }
 
-impl MirageLink {
+impl VireoLink {
     pub fn parse(raw: &str) -> Result<Self, ProtoError> {
         let url = Url::parse(raw).map_err(|e| ProtoError::InvalidLink(e.to_string()))?;
-        if url.scheme() != "mirage" {
+        if url.scheme() != "vireo" {
             return Err(ProtoError::InvalidLink(format!(
-                "expected scheme 'mirage', got '{}'",
+                "expected scheme 'vireo', got '{}'",
                 url.scheme()
             )));
         }
 
-        // Accept both `mirage://connect/482-910-374` and `mirage://482-910-374`.
+        // Accept both `vireo://connect/482-910-374` and `vireo://482-910-374`.
         let raw_code = match url.host_str() {
             Some("connect") => url.path().trim_start_matches('/'),
             Some(host) if !host.is_empty() && url.path().trim_matches('/').is_empty() => host,
             _ => {
                 return Err(ProtoError::InvalidLink(
-                    "missing 9-digit device code in mirage:// link".to_string(),
+                    "missing 9-digit device code in vireo:// link".to_string(),
                 ));
             }
         };
 
-        let code = DeviceCode::parse(raw_code)?;
+        let code = DeviceCode::parse(raw_code).map_err(ProtoError::InvalidDeviceCode)?;
         let mut coord_url = None;
         let mut relay_url = None;
         for (k, v) in url.query_pairs() {
@@ -53,10 +53,10 @@ impl MirageLink {
 
     pub fn to_uri(&self) -> String {
         let mut url = Url::parse(&format!(
-            "mirage://connect/{}",
+            "vireo://connect/{}",
             self.code.format_grouped()
         ))
-        .expect("valid mirage URI");
+        .expect("valid vireo URI");
         {
             let mut pairs = url.query_pairs_mut();
             if let Some(ref coord) = self.coord_url {

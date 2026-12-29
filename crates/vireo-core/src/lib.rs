@@ -1,14 +1,46 @@
-//! Core session, 9-digit pairing client, and datagram video framing for Vireo.
+//! Core session, 9-digit pairing client, `iroh` P2P/Relay transport, and datagram video framing for Vireo.
+
+pub mod auth;
+pub mod coord;
+pub mod iroh_transport;
+pub mod session;
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use thiserror::Error;
 use vireo_proto::{
     DeviceCode, LinkPath, MAX_DATAGRAM_PAYLOAD, VIDEO_PACKET_HEADER_LEN, VideoCodec,
     VideoPacketHeader,
 };
+
+pub use auth::{
+    compute_pin_proof, generate_random_device_code, sign_message, verify_pin_proof,
+    verify_signature,
+};
+pub use coord::{CoordClient, endpoint_addr_to_payload, payload_to_endpoint_addr};
+pub use iroh_transport::{
+    DEFAULT_MAX_DIRECT_BITRATE_KBPS, DEFAULT_MAX_RELAY_BITRATE_KBPS, RelayPreference,
+    TransportConfig, build_endpoint, classify_direct_addr, inspect_connection_stats,
+    spawn_path_watcher,
+};
+pub use session::{HostHandle, VireoConnection, connect_by_addr, connect_by_code};
+
+#[derive(Debug, Error)]
+pub enum CoreError {
+    #[error("configuration error: {0}")]
+    Config(String),
+    #[error("signaling error: {0}")]
+    Signaling(String),
+    #[error("transport error: {0}")]
+    Transport(String),
+    #[error("authentication error: {0}")]
+    Auth(String),
+    #[error("protocol error: {0}")]
+    Protocol(String),
+}
 
 #[derive(Debug, Clone)]
 pub struct SessionConfig {

@@ -1,11 +1,11 @@
-//! HTTP client for 9-digit device code signaling (`mirage-coord` or Cloudflare Workers + D1).
+//! HTTP client for 9-digit device code signaling (`vireo-coord` or Cloudflare Workers + D1).
 
 use std::net::SocketAddr;
 use std::str::FromStr;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use iroh::{EndpointAddr, EndpointId, RelayUrl, SecretKey, TransportAddr};
-use mirage_proto::{
+use vireo_proto::{
     DEFAULT_TTL_SECS, DeviceCode, EndpointAddrPayload, HeartbeatRequest, RegisterRequest,
     RegisterResponse, ResolveResponse, UnregisterRequest, heartbeat_signing_message,
     register_signing_message, unregister_signing_message,
@@ -13,7 +13,7 @@ use mirage_proto::{
 
 use crate::{CoreError, auth};
 
-/// Client talking to a Mirage coordinator (`mirage-coord` or Cloudflare Worker).
+/// Client talking to a Vireo coordinator (`vireo-coord` or Cloudflare Worker).
 #[derive(Debug, Clone)]
 pub struct CoordClient {
     base_url: String,
@@ -66,7 +66,7 @@ impl CoordClient {
         let payload = endpoint_addr_to_payload(addr);
         let ttl_secs = ttl_secs.unwrap_or(DEFAULT_TTL_SECS);
         let timestamp_ms = now_ms();
-        let digits = code.as_digits();
+        let digits = code.as_digits().to_string();
         let msg = register_signing_message(&digits, &payload.endpoint_id, timestamp_ms, ttl_secs);
         let signature_hex = auth::sign_message(secret_key, &msg);
 
@@ -101,7 +101,7 @@ impl CoordClient {
         let payload = endpoint_addr_to_payload(addr);
         let ttl_secs = ttl_secs.unwrap_or(DEFAULT_TTL_SECS);
         let timestamp_ms = now_ms();
-        let digits = code.as_digits();
+        let digits = code.as_digits().to_string();
         let msg = heartbeat_signing_message(&digits, &payload.endpoint_id, timestamp_ms, ttl_secs);
         let signature_hex = auth::sign_message(secret_key, &msg);
 
@@ -132,7 +132,7 @@ impl CoordClient {
     ) -> Result<(), CoreError> {
         let endpoint_id = hex::encode(secret_key.public().as_bytes());
         let timestamp_ms = now_ms();
-        let digits = code.as_digits();
+        let digits = code.as_digits().to_string();
         let msg = unregister_signing_message(&digits, &endpoint_id, timestamp_ms);
         let signature_hex = auth::sign_message(secret_key, &msg);
 
@@ -163,8 +163,7 @@ impl CoordClient {
 
     /// Resolves a 9-digit pairing code to the Host's `ResolveResponse` (including `EndpointAddr`).
     pub async fn resolve(&self, code: &DeviceCode) -> Result<ResolveResponse, CoreError> {
-        let digits = code.as_digits();
-        let url = format!("{}/v1/resolve/{}", self.base_url, digits);
+        let url = format!("{}/v1/resolve/{}", self.base_url, code.as_digits());
         let resp = self
             .http
             .get(&url)

@@ -3,16 +3,16 @@
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use hmac::{Hmac, Mac};
 use iroh::SecretKey;
-use mirage_proto::DeviceCode;
 use rand::Rng;
 use sha2::Sha256;
+use vireo_proto::DeviceCode;
 
 use crate::CoreError;
 
 type HmacSha256 = Hmac<Sha256>;
 
-/// Generates a random 9-digit pairing code in `100_000_000..=999_999_999`.
-pub fn generate_device_code() -> DeviceCode {
+/// Generates a cryptographically random 9-digit pairing code in `100_000_000..=999_999_999`.
+pub fn generate_random_device_code() -> DeviceCode {
     let mut rng = rand::thread_rng();
     let num: u32 = rng.gen_range(100_000_000..=999_999_999);
     DeviceCode::from_u32(num)
@@ -26,7 +26,7 @@ pub fn generate_nonce_hex() -> String {
 }
 
 /// Signs a UTF-8 message using the standard Ed25519 seed from an `iroh::SecretKey`.
-/// Compatible with `ed25519-dalek` in `mirage-coord` and WebCrypto `Ed25519` in CF Workers.
+/// Compatible with `ed25519-dalek` in `vireo-coord` and WebCrypto `Ed25519` in CF Workers.
 pub fn sign_message(secret_key: &SecretKey, message: &str) -> String {
     let signing_key = SigningKey::from_bytes(&secret_key.to_bytes());
     let sig: Signature = signing_key.sign(message.as_bytes());
@@ -68,7 +68,7 @@ pub fn compute_pin_proof(
 ) -> String {
     let mut mac = HmacSha256::new_from_slice(pin.as_bytes()).expect("HMAC accepts any key size");
     let transcript = format!(
-        "mirage-auth-v1:{host_endpoint_id}:{client_endpoint_id}:{host_nonce_hex}:{client_nonce_hex}"
+        "vireo-auth-v1:{host_endpoint_id}:{client_endpoint_id}:{host_nonce_hex}:{client_nonce_hex}"
     );
     mac.update(transcript.as_bytes());
     hex::encode(mac.finalize().into_bytes())
@@ -88,7 +88,7 @@ pub fn verify_pin_proof(
     };
     let mut mac = HmacSha256::new_from_slice(pin.as_bytes()).expect("HMAC accepts any key size");
     let transcript = format!(
-        "mirage-auth-v1:{host_endpoint_id}:{client_endpoint_id}:{host_nonce_hex}:{client_nonce_hex}"
+        "vireo-auth-v1:{host_endpoint_id}:{client_endpoint_id}:{host_nonce_hex}:{client_nonce_hex}"
     );
     mac.update(transcript.as_bytes());
     mac.verify_slice(&provided).is_ok()
@@ -100,7 +100,7 @@ mod tests {
 
     #[test]
     fn ed25519_sign_and_verify_roundtrip() {
-        let sk = SecretKey::generate(&mut rand::thread_rng());
+        let sk = SecretKey::generate();
         let pk_hex = hex::encode(sk.public().as_bytes());
         let msg = "register:482910374:deadbeef:1700000000000:120";
         let sig = sign_message(&sk, msg);

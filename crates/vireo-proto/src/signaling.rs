@@ -1,13 +1,13 @@
-//! 9-digit device code signaling protocol shared between `mirage-core`, `mirage-coord`,
+//! 9-digit device code signaling protocol shared between `vireo-core`, `vireo-coord`,
 //! and the Cloudflare Workers + D1 deployment.
 
 use serde::{Deserialize, Serialize};
 
-/// QUIC ALPN identifier for Mirage v1 sessions.
-pub const MIRAGE_ALPN: &[u8] = b"mirage/1";
+/// QUIC ALPN identifier for Vireo v1 sessions.
+pub const VIREO_ALPN: &[u8] = b"vireo/1";
 
 /// Protocol version carried in the control-stream handshake.
-pub const MIRAGE_PROTOCOL_VERSION: u16 = 1;
+pub const VIREO_PROTOCOL_VERSION: u16 = 1;
 
 /// Default TTL (in seconds) for a 9-digit device code registration.
 pub const DEFAULT_TTL_SECS: u64 = 120;
@@ -40,7 +40,7 @@ pub struct RegisterRequest {
     pub device_name: String,
     /// Current `iroh` endpoint addressing info.
     pub endpoint_addr: EndpointAddrPayload,
-    /// Requested TTL in seconds (clamped by server to `1..=MAX_TTL_SECS`).
+    /// Requested TTL in seconds (clamped by server to `10..=MAX_TTL_SECS`).
     pub ttl_secs: u64,
     /// Unix timestamp in milliseconds when signed.
     pub timestamp_ms: u64,
