@@ -1,0 +1,53 @@
+name: VireoApple
+options:
+  bundleIdPrefix: dev.vireo
+  deploymentTarget:
+    macOS: "14.0"
+    iOS: "17.0"
+  xcodeVersion: "16.0"
+
+packages:
+  VireoApplePackage:
+    path: .
+
+targets:
+  VireoMac:
+    type: application
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - path: Sources/VireoApp
+    info:
+      path: Resources/macOS/Info.plist
+    dependencies:
+      - package: VireoApplePackage
+        product: VireoKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.vireo.apple.mac
+        PRODUCT_NAME: Vireo
+        SWIFT_VERSION: "5.9"
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_HARDENED_RUNTIME: NO
+        COMBINE_HIDPI_IMAGES: YES
+
+  VireoIOS:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: Sources/VireoApp
+    info:
+      path: Resources/iOS/Info.plist
+    dependencies:
+      - package: VireoApplePackage
+        product: VireoKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.vireo.apple.ios
+        PRODUCT_NAME: Vireo
+        SWIFT_VERSION: "5.9"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
