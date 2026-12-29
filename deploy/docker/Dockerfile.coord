@@ -1,0 +1,34 @@
+# Multi-stage build for vireo-coord (tiny runtime image for 1 vCPU / 1 GB VPS)
+FROM rust:1.91-bookworm AS builder
+WORKDIR /src
+
+# Copy workspace manifests first for dependency caching
+COPY Cargo.toml Cargo.lock ./
+COPY crates/vireo-proto/Cargo.toml crates/vireo-proto/Cargo.toml
+COPY crates/vireo-core/Cargo.toml crates/vireo-core/Cargo.toml
+COPY crates/vireo-coord/Cargo.toml crates/vireo-coord/Cargo.toml
+COPY crates/vireo-host-linux/Cargo.toml crates/vireo-host-linux/Cargo.toml
+COPY apps/linux/Cargo.toml apps/linux/Cargo.toml
+
+# Copy actual source
+COPY crates/vireo-proto crates/vireo-proto
+COPY crates/vireo-coord crates/vireo-coord
+# Stub unused workspace members so cargo workspace resolves cleanly
+RUN mkdir -p crates/vireo-core/src crates/vireo-host-linux/src apps/linux/src \
+    && echo "" > crates/vireo-core/src/lib.rs \
+    && echo "" > crates/vireo-host-linux/src/lib.rs \
+    && echo "fn main() {}" > apps/linux/src/main.rs
+
+RUN cargo build --release --bin vireo-coord
+
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd -r -u 10001 vireo
+
+COPY --from=builder /src/target/release/vireo-coord /usr/local/bin/vireo-coord
+USER vireo
+EXPOSE 8787
+ENV VIREO_COORD_LISTEN=0.0.0.0:8787
+ENV RUST_LOG=info
+ENTRYPOINT ["/usr/local/bin/vireo-coord"]

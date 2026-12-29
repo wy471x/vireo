@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/vireo-proto",
+    "crates/vireo-core",
+    "crates/vireo-coord",
+    "crates/vireo-host-linux",
+    "apps/linux",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/OWNER/vireo"
+description = "Low-latency, open-source native remote desktop for Linux, macOS, iOS, and Web"
+
+[workspace.dependencies]
+vireo-proto = { path = "crates/vireo-proto" }
+vireo-core = { path = "crates/vireo-core" }
+vireo-host-linux = { path = "crates/vireo-host-linux" }

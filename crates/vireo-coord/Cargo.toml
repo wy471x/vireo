@@ -1,0 +1,9 @@
+[package]
+name = "vireo-coord"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+vireo-core.workspace = true
+vireo-proto.workspace = true

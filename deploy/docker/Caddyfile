@@ -1,0 +1,11 @@
+{$COORD_DOMAIN} {
+    encode zstd gzip
+    reverse_proxy vireo-coord:8787
+}
+
+{$RELAY_DOMAIN} {
+    # iroh-relay upgrades HTTP/1.1 connections; disable response buffering
+    reverse_proxy iroh-relay:3340 {
+        flush_interval -1
+    }
+}

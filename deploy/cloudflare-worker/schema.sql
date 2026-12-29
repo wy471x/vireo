@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS peers (
+  code TEXT PRIMARY KEY,
+  endpoint TEXT NOT NULL,
+  relay TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);

@@ -1,0 +1,21 @@
+# Minimal 1 vCPU / 1 GB self-hosted Vireo coordinator + iroh-relay stack
+services:
+  vireo-coord:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.coord
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    command: ["--listen", "0.0.0.0:8787"]
+
+  iroh-relay:
+    image: n0computer/iroh-relay:latest
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "3478:3478/udp"
+    volumes:
+      - ./iroh-relay.toml:/etc/iroh-relay/config.toml:ro
+    command: ["--config-path", "/etc/iroh-relay/config.toml"]

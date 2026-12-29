@@ -1,0 +1,53 @@
+# Vireo 1 vCPU / 1 GB VPS stack:
+# - caddy: Automatic Let's Encrypt HTTPS/WSS 443 reverse proxy
+# - vireo-coord: 9-digit device-code signaling server
+# - iroh-relay: Encrypted P2P NAT-traversal & relay fallback server
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      COORD_DOMAIN: "${COORD_DOMAIN:?set COORD_DOMAIN in .env}"
+      RELAY_DOMAIN: "${RELAY_DOMAIN:?set RELAY_DOMAIN in .env}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - vireo-coord
+      - iroh-relay
+    mem_limit: 128m
+
+  vireo-coord:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.coord
+    restart: unless-stopped
+    environment:
+      VIREO_COORD_LISTEN: "0.0.0.0:8787"
+      RUST_LOG: "${RUST_LOG:-info}"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8787/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    mem_limit: 128m
+
+  iroh-relay:
+    image: n0computer/iroh-relay:latest
+    restart: unless-stopped
+    command: ["--config-path", "/etc/iroh-relay/iroh-relay.toml"]
+    ports:
+      # QUIC Address Discovery (QAD) for NAT hole punching
+      - "7842:7842/udp"
+    volumes:
+      - ./iroh-relay.toml:/etc/iroh-relay/iroh-relay.toml:ro
+    mem_limit: 384m
+
+volumes:
+  caddy_data:
+  caddy_config:

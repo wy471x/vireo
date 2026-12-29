@@ -1,0 +1,10 @@
+/target
+**/*.rs.bk
+*.pdb
+.DS_Store
+.env
+.env.*
+apps/apple/.build
+apps/apple/DerivedData
+apps/web/node_modules
+apps/web/dist

@@ -1,0 +1,5 @@
+# Self-hosted iroh-relay configuration (edit domain before enabling TLS)
+enable_relay = true
+enable_stun = true
+http_bind_addr = "0.0.0.0:80"
+stun_bind_addr = "0.0.0.0:3478"

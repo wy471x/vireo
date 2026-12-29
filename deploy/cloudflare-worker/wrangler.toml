@@ -1,0 +1,15 @@
+name = "vireo-coord"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+
+# Create the D1 database once with:
+#   npx wrangler d1 create vireo-coord
+# Then paste the returned database_id below.
+[[d1_databases]]
+binding = "DB"
+database_name = "vireo-coord"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+# Periodically prune expired 9-digit pairing codes.
+[triggers]
+crons = ["*/5 * * * *"]

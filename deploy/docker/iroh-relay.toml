@@ -1,0 +1,11 @@
+# iroh-relay configuration behind Caddy TLS termination.
+# Caddy terminates HTTPS/WSS on 443 and forwards plain HTTP/1.1 to :3340.
+
+enable_relay = true
+http_bind_addr = "0.0.0.0:3340"
+
+# Enable QUIC Address Discovery (QAD) on UDP 7842 to assist NAT hole punching.
+enable_quic_addr_discovery = true
+
+[quic]
+bind_addr = "0.0.0.0:7842"
