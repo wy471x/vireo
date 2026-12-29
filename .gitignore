@@ -6,5 +6,8 @@
 .env.*
 apps/apple/.build
 apps/apple/DerivedData
+apps/apple/Frameworks
+apps/apple/dist
+apps/apple/*.xcodeproj
 apps/web/node_modules
 apps/web/dist

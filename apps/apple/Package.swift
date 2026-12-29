@@ -12,6 +12,18 @@ let package = Package(
             name: "VireoFFI",
             targets: ["VireoFFI"]
         ),
+        .library(
+            name: "VireoKit",
+            targets: ["VireoKit"]
+        ),
+        .executable(
+            name: "VireoApp",
+            targets: ["VireoApp"]
+        ),
+        .executable(
+            name: "VireoSmokeTest",
+            targets: ["VireoSmokeTest"]
+        ),
     ],
     targets: [
         .binaryTarget(
@@ -21,7 +33,41 @@ let package = Package(
         .target(
             name: "VireoFFI",
             dependencies: ["VireoFFIBinary"],
-            path: "Sources/VireoFFI"
+            path: "Sources/VireoFFI",
+            linkerSettings: [
+                .linkedFramework("Security"),
+                .linkedFramework("SystemConfiguration"),
+                .linkedFramework("CoreFoundation"),
+                .linkedLibrary("resolv"),
+            ]
+        ),
+        .target(
+            name: "VireoKit",
+            dependencies: ["VireoFFI"],
+            path: "Sources/VireoKit",
+            linkerSettings: [
+                .linkedFramework("VideoToolbox"),
+                .linkedFramework("AVFoundation"),
+                .linkedFramework("CoreMedia"),
+                .linkedFramework("CoreVideo"),
+                .linkedFramework("ScreenCaptureKit", .when(platforms: [.macOS])),
+                .linkedFramework("ApplicationServices", .when(platforms: [.macOS])),
+            ]
+        ),
+        .executableTarget(
+            name: "VireoApp",
+            dependencies: ["VireoKit"],
+            path: "Sources/VireoApp"
+        ),
+        .executableTarget(
+            name: "VireoSmokeTest",
+            dependencies: ["VireoKit", "VireoFFI"],
+            path: "Sources/VireoSmokeTest"
+        ),
+        .testTarget(
+            name: "VireoKitTests",
+            dependencies: ["VireoKit", "VireoFFI"],
+            path: "Tests/VireoKitTests"
         ),
     ]
 )
