@@ -1,4 +1,7 @@
-# Minimal 1 vCPU / 1 GB self-hosted Vireo coordinator + iroh-relay stack
+# Minimal self-hosted Vireo stack:
+# - vireo-coord: 9-digit device-code rendezvous coordinator
+# - iroh-relay: Encrypted NAT traversal & relay fallback server
+# - vireo-web: Zero-install Web client (apps/web) + WebSocket/WebCodecs gateway
 services:
   vireo-coord:
     build:
@@ -7,7 +10,9 @@ services:
     restart: unless-stopped
     ports:
       - "8787:8787"
-    command: ["--listen", "0.0.0.0:8787"]
+    environment:
+      VIREO_COORD_LISTEN: "0.0.0.0:8787"
+      RUST_LOG: "${RUST_LOG:-info}"
 
   iroh-relay:
     image: n0computer/iroh-relay:latest
@@ -19,3 +24,20 @@ services:
     volumes:
       - ./iroh-relay.toml:/etc/iroh-relay/config.toml:ro
     command: ["--config-path", "/etc/iroh-relay/config.toml"]
+
+  vireo-web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+    restart: unless-stopped
+    depends_on:
+      - vireo-coord
+    ports:
+      - "8080:8080"
+    environment:
+      VIREO_WEB_LISTEN: "0.0.0.0:8080"
+      VIREO_WEB_DIR: "/srv/vireo-web"
+      VIREO_COORD_URL: "http://vireo-coord:8787"
+      VIREO_RELAY_URL: "${VIREO_RELAY_URL:-}"
+      VIREO_ALLOW_PUBLIC_RELAY: "${VIREO_ALLOW_PUBLIC_RELAY:-true}"
+      RUST_LOG: "${RUST_LOG:-info}"

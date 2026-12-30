@@ -1,0 +1,34 @@
+# Multi-stage build for Vireo M3 Web Client (apps/web) + vireo-web-gateway
+FROM oven/bun:1-alpine AS web-builder
+WORKDIR /web
+COPY apps/web/package.json apps/web/bun.lock* ./
+RUN bun install --frozen-lockfile || bun install
+COPY apps/web/ ./
+RUN bun run build
+
+FROM rust:1.91-bookworm AS rust-builder
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY crates/ ./crates/
+COPY apps/linux/ ./apps/linux/
+RUN cargo build --release -p vireo-web-bridge --bin vireo-web-gateway
+
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd -r -u 10001 vireo
+
+COPY --from=rust-builder /src/target/release/vireo-web-gateway /usr/local/bin/vireo-web-gateway
+COPY --from=web-builder /web/dist /srv/vireo-web
+
+USER vireo
+EXPOSE 8080
+ENV VIREO_WEB_LISTEN=0.0.0.0:8080
+ENV VIREO_WEB_DIR=/srv/vireo-web
+ENV VIREO_COORD_URL=http://vireo-coord:8787
+ENV RUST_LOG=info
+
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
+  CMD curl -fsS http://127.0.0.1:8080/healthz || exit 1
+
+ENTRYPOINT ["/usr/local/bin/vireo-web-gateway"]
