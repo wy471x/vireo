@@ -1,0 +1,28 @@
+[package]
+name = "vireo-web-bridge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "WebSocket + WebCodecs gateway bridging browser clients to native Vireo iroh hosts"
+
+[[bin]]
+name = "vireo-web-gateway"
+path = "src/main.rs"
+
+[dependencies]
+axum = { version = "0.8", features = ["ws"] }
+bytes.workspace = true
+futures-util = "0.3"
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tower-http = { version = "0.6", features = ["cors", "fs", "trace"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+vireo-core.workspace = true
+vireo-proto.workspace = true
+
+[dev-dependencies]
+tokio-tungstenite = "0.29"
+vireo-coord = { path = "../vireo-coord" }

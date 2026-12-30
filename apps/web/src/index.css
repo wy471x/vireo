@@ -1,0 +1,41 @@
+@import "tailwindcss";
+
+@theme {
+  --color-vireo-canvas: #090B0E;
+  --color-vireo-surface: #14171D;
+  --color-vireo-card: #1B2028;
+  --color-vireo-elevated: #202631;
+  --color-vireo-accent: #38BDF8;
+  --color-vireo-accent-hover: #7DD3FC;
+  --color-vireo-lan: #22C55E;
+  --color-vireo-p2p: #06B6D4;
+  --color-vireo-relay: #F59E0B;
+  --color-vireo-danger: #EF4444;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: #090B0E;
+    color: #F1F5F9;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  }
+}
+
+.tabular-nums-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-glass {
+  background: rgba(18, 22, 28, 0.84);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
