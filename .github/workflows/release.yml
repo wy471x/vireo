@@ -1,0 +1,111 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-linux-and-web:
+    name: Build Linux Binaries & Web Dist
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux GTK4 build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-4-dev pkg-config
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Build Web Client
+        working-directory: apps/web
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+
+      - name: Build Linux release binaries
+        run: cargo build --release --workspace
+
+      - name: Package Linux & Web artifacts
+        run: |
+          mkdir -p dist/vireo-linux-x86_64
+          cp target/release/vireo target/release/vireo-coord target/release/vireo-web-gateway dist/vireo-linux-x86_64/
+          cp LICENSE-MIT LICENSE-APACHE README.md dist/vireo-linux-x86_64/
+          cp -R deploy dist/vireo-linux-x86_64/deploy
+          tar -czf dist/vireo-linux-x86_64.tar.gz -C dist vireo-linux-x86_64
+          tar -czf dist/vireo-web-dist.tar.gz -C apps/web dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-web-artifacts
+          path: |
+            dist/vireo-linux-x86_64.tar.gz
+            dist/vireo-web-dist.tar.gz
+
+  build-apple:
+    name: Build macOS DMG & Unsigned iOS IPA
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,aarch64-apple-ios,aarch64-apple-ios-sim
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build VireoFFI.xcframework
+        run: ./apps/apple/scripts/build-xcframework.sh
+
+      - name: Build macOS app bundle & DMG
+        run: |
+          ./apps/apple/scripts/build-macos-app.sh
+          hdiutil create -volname "Vireo" -srcfolder apps/apple/dist/Vireo.app -ov -format UDZO apps/apple/dist/Vireo-macOS-arm64.dmg
+
+      - name: Install XcodeGen and build unsigned iOS IPA
+        run: |
+          brew install xcodegen
+          ./apps/apple/scripts/build-ios-ipa.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apple-artifacts
+          path: |
+            apps/apple/dist/Vireo-macOS-arm64.dmg
+            apps/apple/dist/Vireo-iOS-unsigned.ipa
+
+  publish:
+    name: Publish GitHub Release
+    needs: [build-linux-and-web, build-apple]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS
+        working-directory: release-assets
+        run: sha256sum * > SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: release-assets/*
